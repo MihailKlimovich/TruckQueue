@@ -1,0 +1,47 @@
+export type CarStatus = 'waiting' | 'called' | 'passed';
+
+export type NotifyMode = 'default' | 'custom' | 'off';
+
+export interface Car {
+  id: number;
+  ownerId: number;
+  plate: string;
+  countryCode: string;
+  notify: boolean;
+  status: CarStatus;
+  position: number | null;
+  createdAt: string;
+  calledAt: string | null;
+  checkpointId: string | null;
+  queuePos: number | null;
+  queuePosAt: string | null;
+  note: string;
+  notifyMode: NotifyMode;
+  documents: Record<string, string>;
+}
+
+export interface BorderCheckpoint {
+  checkpointId: string;
+  name: string;
+  countTruck: number;
+  countLive: number;
+  countPriority: number;
+  truckLastHour: number | null;
+  truckLastDay: number | null;
+  plWaitHours: string | null;
+  updatedAt: string;
+  estimateDays: number | null;
+}
+
+export interface CarBorder {
+  checkpointId: string;
+  checkpointName: string;
+  queuePos: number;
+  queuePosAt: string;
+  countTruck: number;
+  estimatedPos: number;
+  estimateDays: number | null;
+  estimatedAt: string | null;
+  estimateByText: string | null;
+  estimatePlText: string | null;
+}

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TIR Queue</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="avatar">👨‍✈️</div>
+      <div class="header-title">
+        <div class="title">Личный список</div>
+        <div class="subtitle">Личный список ▾</div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" title="Чат">💬</button>
+        <button class="icon-btn" title="Настройки">⚙️</button>
+      </div>
+    </header>
+
+    <div id="viewFleet">
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-num" id="statFleet">0</div>
+          <div class="stat-label">в автопарке</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num" id="statQueue">0</div>
+          <div class="stat-label">в очереди 30</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num" id="statCalled">0</div>
+          <div class="stat-label">вызваны в ПП</div>
+        </div>
+      </div>
+
+      <div class="card add-card">
+        <div class="add-row">
+          <div class="plate-input-wrap">
+            <span class="plate-eu">EU</span>
+            <input id="plateInput" class="plate-input" placeholder="WX 1234A" autocomplete="off" />
+          </div>
+          <button id="addBtn" class="add-btn">Добавить</button>
+        </div>
+        <div id="extraInputs"></div>
+        <div class="add-links">
+          <button class="link-btn" id="moreBtn">+ Ещё номер</button>
+          <button class="link-btn" id="listBtn">Списком</button>
+        </div>
+        <div id="listArea" class="list-area hidden">
+          <textarea id="listTextarea" class="list-textarea" placeholder="WX 1234A&#10;LU 026RV&#10;MD ABC 123"></textarea>
+          <button id="listAddBtn" class="add-btn full">Добавить список</button>
+        </div>
+      </div>
+
+      <div id="emptyState" class="card empty-state">
+        <div class="truck-icon">🚛</div>
+        <p>Пока нет машин.<br />Добавьте номер — я найду его в очереди и пришлю уведомление в Telegram.</p>
+      </div>
+
+      <div id="carsList" class="cars"></div>
+    </div>
+
+    <div id="viewBorder" class="hidden">
+      <div class="card border-updated">
+        <span id="borderUpdated">Загрузка данных о границе…</span>
+      </div>
+      <div id="borderList" class="border-list"></div>
+      <div class="card">
+        <div class="section-title">Мои машины на границе</div>
+        <div id="myBorderList"></div>
+      </div>
+    </div>
+
+    <div id="viewCar" class="hidden"></div>
+
+    <nav class="bottom-nav">
+      <div class="nav-item active" data-view="fleet"><span class="nav-icon">🚛</span>Автопарк</div>
+      <div class="nav-item" data-view="border"><span class="nav-icon">🚧</span>Очереди</div>
+      <div class="nav-item"><span class="nav-icon">🏠</span>Биржа</div>
+      <div class="nav-item"><span class="nav-icon">📄</span>Документы</div>
+      <div class="nav-item"><span class="nav-icon">📞</span>Звонки</div>
+      <div class="nav-item"><span class="nav-icon">🏢</span>Компания</div>
+    </nav>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
