@@ -10,6 +10,7 @@ import {
   findCar,
   findCarById,
   getCars,
+  getBorderCheckpoint,
   getUserStats,
   removeCar,
   setCarBorder,
@@ -178,15 +179,14 @@ async function handleApi(
       return sendJson(res, 404, { error: 'car not found' });
     }
     const checkpointId = String(body.checkpointId ?? '').trim();
-    if (!checkpointId) {
-      return sendJson(res, 400, { error: 'checkpointId required' });
+    if (!getBorderCheckpoint(checkpointId)) {
+      return sendJson(res, 400, { error: 'Выберите пункт пропуска' });
     }
-    const queuePos = Number(body.queuePos);
-    setCarBorder(
-      car.id,
-      checkpointId,
-      Number.isInteger(queuePos) && queuePos > 0 ? queuePos : null,
-    );
+    const queuePos = body.queuePos == null ? null : Number(body.queuePos);
+    if (queuePos != null && (!Number.isInteger(queuePos) || queuePos < 1 || queuePos > 999999)) {
+      return sendJson(res, 400, { error: 'Введите место от 1 до 999999' });
+    }
+    setCarBorder(car.id, checkpointId, queuePos);
     return sendJson(res, 200, buildState(userId));
   }
 

@@ -1,3 +1,4 @@
+import { carForecast, checkpointForecast } from './forecast.js';
 import {
   getBorderCheckpoint,
   getBorderCheckpoints,
@@ -66,6 +67,7 @@ async function fetchByStats(
     unknown
   >;
   const toNum = (v: unknown): number | null => {
+    if (v == null || v === '') return null;
     const n = Number(v);
     return Number.isFinite(n) && n >= 0 ? n : null;
   };
@@ -136,16 +138,9 @@ async function fetchPlWait(unit: string): Promise<string | null> {
   return value === '-' ? null : value;
 }
 
-export function estimateDays(
-  queue: number,
-  truckLastDay: number | null,
-): number | null {
-  if (!truckLastDay || truckLastDay <= 0 || queue <= 0) return null;
-  return queue / truckLastDay;
-}
-
 export function formatDuration(days: number | null): string {
   if (days == null || !Number.isFinite(days) || days < 0) return '—';
+  if (days > 0 && days * 24 < 1) return 'меньше часа';
   const totalHours = Math.round(days * 24);
   const d = Math.floor(totalHours / 24);
   const h = totalHours % 24;
@@ -193,15 +188,12 @@ export async function refreshBorderData(): Promise<void> {
 }
 
 export function getBorderState(): {
-  checkpoints: BorderCheckpoint[];
+  checkpoints: (BorderCheckpoint & ReturnType<typeof checkpointForecast>)[];
   updatedAt: string | null;
 } {
   const rows = getBorderCheckpoints().map((cp) => ({
     ...cp,
-    estimateDays: estimateDays(
-      cp.countLive > 0 ? cp.countLive : cp.countTruck,
-      cp.truckLastDay,
-    ),
+    ...checkpointForecast(cp.checkpointId, cp.countTruck),
   }));
   const updatedAt =
     rows.length > 0
@@ -246,16 +238,10 @@ export function computeCarBorder(
   const checkpoint = getBorderCheckpoint(car.checkpointId);
   if (!checkpoint) return { car, border: null };
 
-  const passedDays = car.queuePosAt
-    ? Math.max(
-        0,
-        (Date.now() - Date.parse(car.queuePosAt + 'Z')) / (24 * 60 * 60 * 1000),
-      )
-    : 0;
-  const passed = (checkpoint.truckLastDay ?? 0) * passedDays;
-  const estimatedPos = Math.max(1, Math.round(car.queuePos - passed));
-  const days = estimateDays(estimatedPos, checkpoint.truckLastDay);
-  const estimatedAt = days != null ? new Date(Date.now() + days * 86400_000) : null;
+  const now = Date.now();
+  const forecast = carForecast(car, now);
+  const days = forecast.estimateDays;
+  const estimatedAt = days != null ? new Date(now + days * 86400_000) : null;
 
   return {
     car,
@@ -265,7 +251,11 @@ export function computeCarBorder(
       queuePos: car.queuePos,
       queuePosAt: car.queuePosAt ?? '',
       countTruck: checkpoint.countTruck,
-      estimatedPos,
+      estimatedPos: forecast.estimatedPos,
+      correctionFactor: forecast.factor,
+      forecastNote: forecast.forecastNote,
+      minDays: forecast.minDays,
+      maxDays: forecast.maxDays,
       estimateDays: days,
       estimatedAt: estimatedAt ? estimatedAt.toISOString() : null,
       estimateByText: estimatedAt ? byTimeText(estimatedAt) : null,

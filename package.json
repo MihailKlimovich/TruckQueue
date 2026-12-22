@@ -8,6 +8,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node --disable-warning=ExperimentalWarning dist/index.js",
+    "test": "node --import tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "engines": {

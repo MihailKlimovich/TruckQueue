@@ -63,6 +63,7 @@ function statusInfo(car) {
 
 function fmtDuration(days) {
   if (days == null || !isFinite(days) || days < 0) return 'нет данных';
+  if (days > 0 && days * 24 < 1) return 'меньше часа';
   const totalHours = Math.round(days * 24);
   const d = Math.floor(totalHours / 24);
   const h = totalHours % 24;
@@ -70,23 +71,37 @@ function fmtDuration(days) {
   return d + ' дн ' + h + ' ч';
 }
 
+function forecastDetails(b) {
+  const lines = [escapeHtml(b.forecastNote)];
+  if (b.minDays != null && fmtDuration(b.minDays) !== fmtDuration(b.maxDays)) {
+    lines.push('При разном темпе ' + fmtDuration(b.minDays) + ' — ' + fmtDuration(b.maxDays));
+  }
+  if (b.correctionFactor != null && b.correctionFactor !== 1) {
+    lines.push('Поправка по уточнениям ×' + b.correctionFactor.toFixed(2));
+  }
+  return '<div class="border-car-info">' + lines.join('<br>') + '</div>';
+}
+
 function borderMain(car) {
   const b = car.border;
+  if (b.estimatedPos == null) {
+    return '<div class="border-name">' + escapeHtml(b.checkpointName) + '</div>' + forecastDetails(b);
+  }
   const progress =
     b.countTruck > 0
       ? Math.max(0, Math.min(100, Math.round((1 - b.estimatedPos / b.countTruck) * 100)))
       : 0;
   return (
     '<div class="border-main">' +
-    '<div class="border-wait">через ' + fmtDuration(b.estimateDays) + '</div>' +
-    '<div class="border-pos">' + b.estimatedPos + ' из ' + b.countTruck + '</div>' +
+    '<div class="border-wait">' + (b.estimateDays == null ? 'Срок неизвестен' : '≈ ' + fmtDuration(b.estimateDays)) + '</div>' +
+    '<div class="border-pos">≈ ' + b.estimatedPos + ' из ' + b.countTruck + '</div>' +
     '</div>' +
     '<div class="progress"><div class="progress-fill" style="width:' + progress + '%"></div></div>' +
     '<div class="border-meta">' +
     '<span>🇧🇾 ' + escapeHtml(b.checkpointName) + '</span>' +
     '<span>🕐 ' + escapeHtml(b.estimateByText || '—') + '</span>' +
     '<span>🇵🇱 ' + escapeHtml(b.estimatePlText || '—') + '</span>' +
-    '</div>'
+    '</div>' + forecastDetails(b)
   );
 }
 
@@ -103,7 +118,7 @@ function borderSetup(car) {
     '<div class="border-setup">' +
     '<select class="border-select" data-id="' + car.id + '">' + options + '</select>' +
     '<input class="border-pos-input" data-id="' + car.id + '" inputmode="numeric" ' +
-    'placeholder="№ в очереди" value="' + (car.queuePos != null ? car.queuePos : '') + '" />' +
+    'placeholder="Место" aria-label="Текущее место в очереди" />' +
     '<button class="add-btn border-save" data-id="' + car.id + '">ОК</button>' +
     '</div>'
   );
@@ -137,7 +152,7 @@ function carCard(car) {
   div.className = 'card car-card';
   div.setAttribute('data-id', car.id);
   const si = car.border
-    ? { text: 'в очереди', cls: 'inqueue' }
+    ? { text: 'прогноз', cls: 'inqueue' }
     : statusInfo(car);
   div.innerHTML =
     '<div class="car-top">' +
@@ -232,6 +247,10 @@ document.getElementById('carsList').addEventListener('click', async (event) => {
     const checkpointId = card.querySelector('.border-select').value;
     const posRaw = card.querySelector('.border-pos-input').value.trim();
     const queuePos = posRaw ? Number(posRaw) : null;
+    if (queuePos != null && (!Number.isSafeInteger(queuePos) || queuePos < 1 || queuePos > 999999)) {
+      toast('Введите место от 1 до 999999');
+      return;
+    }
     try {
       const newState = await api('/api/border-config', {
         method: 'POST',
@@ -344,7 +363,7 @@ function renderBorderCheckpoints(data) {
   const list = document.getElementById('borderList');
   list.innerHTML = '';
   for (const cp of data.checkpoints || []) {
-    const est = cp.estimateDays != null ? fmtDuration(cp.estimateDays) : 'нет данных';
+    const est = cp.estimateDays != null ? '≈ ' + fmtDuration(cp.estimateDays) : '—';
     const plWait = cp.plWaitHours ? cp.plWaitHours + ' ч' : '—';
     const card = document.createElement('div');
     card.className = 'card border-card';
@@ -353,11 +372,12 @@ function renderBorderCheckpoints(data) {
       '<div class="border-stats">' +
       '<div class="border-stat"><div class="border-stat-num">' + cp.countTruck + '</div>' +
       '<div class="border-stat-label">грузовиков</div></div>' +
-      '<div class="border-stat"><div class="border-stat-num">≈ ' + est + '</div>' +
+      '<div class="border-stat"><div class="border-stat-num">' + est + '</div>' +
       '<div class="border-stat-label">ожидание</div></div>' +
       '<div class="border-stat"><div class="border-stat-num">' + plWait + '</div>' +
       '<div class="border-stat-label">🇵🇱 Польша</div></div>' +
       '</div>' +
+      forecastDetails(cp) +
       (cp.countPriority
         ? '<div class="border-priority">Приоритетных: ' + cp.countPriority + '</div>'
         : '');
@@ -392,8 +412,10 @@ function myBorderCard(car) {
     .join('');
   const info = car.border
     ? '📍 ' + escapeHtml(car.border.checkpointName) +
-      ' · № ' + car.border.queuePos + ' → ~' + car.border.estimatedPos +
-      ' · ≈ ' + fmtDuration(car.border.estimateDays)
+      '<br>Введено № ' + car.border.queuePos + ' · ' + escapeHtml(fmtDateTime(car.queuePosAt)) +
+      (car.border.estimatedPos == null ? '' : '<br>Прогноз ≈ № ' + car.border.estimatedPos) +
+      (car.border.estimateDays == null ? '' : ' · ≈ ' + fmtDuration(car.border.estimateDays)) +
+      forecastDetails(car.border)
     : 'Позиция в очереди не задана';
   div.innerHTML =
     '<div class="car-top"><div class="plate">' +
@@ -403,7 +425,7 @@ function myBorderCard(car) {
     '<div class="border-config-row">' +
     '<select class="border-select" data-id="' + car.id + '">' + options + '</select>' +
     '<input class="border-pos-input" data-id="' + car.id + '" inputmode="numeric" ' +
-    'placeholder="№ в очереди" value="' + (car.queuePos != null ? car.queuePos : '') + '" />' +
+    'placeholder="Место" aria-label="Текущее место в очереди" />' +
     '<button class="add-btn border-save" data-id="' + car.id + '">ОК</button>' +
     '</div>';
   return div;
@@ -415,8 +437,11 @@ document.getElementById('myBorderList').addEventListener('click', async (event) 
   const id = Number(btn.getAttribute('data-id'));
   const card = btn.closest('.my-border-card');
   const checkpointId = card.querySelector('.border-select').value;
-  const posRaw = card.querySelector('.border-pos-input').value.trim();
-  const queuePos = posRaw ? Number(posRaw) : null;
+  const queuePos = Number(card.querySelector('.border-pos-input').value);
+  if (!Number.isSafeInteger(queuePos) || queuePos < 1 || queuePos > 999999) {
+    toast('Введите текущее место в очереди');
+    return;
+  }
   try {
     const newState = await api('/api/border-config', {
       method: 'POST',
@@ -471,7 +496,7 @@ function fmtDateShort(value) {
 function detailStatus(car) {
   if (car.status === 'called') return 'Вызван в ПП';
   if (car.status === 'passed') return 'Проехал';
-  if (car.border) return 'Прибыл в ЗО';
+  if (car.border) return 'Расчётная позиция';
   return 'Не в очереди';
 }
 
@@ -508,12 +533,12 @@ function renderCarDetail() {
       : car.status === 'passed'
         ? 'passed'
         : 'idle';
-  const regTime = fmtDateTime(car.queuePosAt || car.createdAt);
-  const queueLine = b
+  const regTime = fmtDateTime(car.queuePosAt);
+  const queueLine = b && b.estimatedPos != null
     ? '🇧🇾 ' + escapeHtml(b.checkpointName) + ' · ' + b.estimatedPos + ' из ' + b.countTruck
     : '—';
-  const expectedLine = b
-    ? 'через ' + fmtDuration(b.estimateDays) + ' · ' + escapeHtml(b.estimateByText || '—') +
+  const expectedLine = b && b.estimateDays != null
+    ? '≈ ' + fmtDuration(b.estimateDays) + ' · ' + escapeHtml(b.estimateByText || '—') +
       ' · 🇵🇱 ' + escapeHtml(b.estimatePlText || '—')
     : '—';
 
@@ -521,6 +546,7 @@ function renderCarDetail() {
     ? '<div class="card">' +
       '<div class="detail-status-row"><span class="status ' + statusCls + '">' + status + '</span></div>' +
       borderMain(car) +
+      '<div class="official-check"><a href="https://mon.declarant.by/zone" target="_blank" rel="noopener noreferrer">Проверить вызов у Белтаможсервиса ↗</a></div>' +
       '</div>'
     : '<div class="card"><div class="detail-status-row"><span class="status ' + statusCls + '">' + status + '</span></div></div>';
 
@@ -562,15 +588,15 @@ function renderCarDetail() {
     '<div class="card">' +
     '<div class="section-title">Ожидание</div>' +
     '<div class="timeline">' +
-    '<div class="tl-item"><div class="tl-dot done"></div><div><div class="tl-title">Регистрация в ЗО</div><div class="tl-time">' + regTime + '</div></div></div>' +
-    '<div class="tl-item"><div class="tl-dot done"></div><div><div class="tl-title">Сейчас в очереди</div><div class="tl-time">' + queueLine + '</div></div></div>' +
+    '<div class="tl-item"><div class="tl-dot done"></div><div><div class="tl-title">Позиция введена</div><div class="tl-time">' + regTime + '</div></div></div>' +
+    '<div class="tl-item"><div class="tl-dot done"></div><div><div class="tl-title">Расчётное место</div><div class="tl-time">' + queueLine + '</div></div></div>' +
     '<div class="tl-item"><div class="tl-dot"></div><div><div class="tl-title">Ожидаемый вызов</div><div class="tl-time">' + expectedLine + '</div></div></div>' +
     '</div></div>' +
     '<div class="card">' +
     '<div class="section-title">Статус</div>' +
     '<div class="kv-row"><span>Статус</span><b>' + status + '</b></div>' +
     '<div class="kv-row"><span>Очередь</span><b>Живая очередь</b></div>' +
-    '<div class="kv-row"><span>Регистрация в ЗО</span><b>' + regTime + '</b></div>' +
+    '<div class="kv-row"><span>Позиция введена</span><b>' + regTime + '</b></div>' +
     '</div>' +
     '<div class="card">' +
     '<div class="section-title">Заметка</div>' +
@@ -673,6 +699,9 @@ document.getElementById('viewCar').addEventListener('click', async (event) => {
 
 /* Автообновление данных границы */
 setInterval(() => {
+  // Preserve the driver's input while checking the official portal.
+  if (document.activeElement?.matches('.border-select, .border-pos-input') ||
+      [...document.querySelectorAll('.border-pos-input')].some(input => input.offsetParent && input.value)) return;
   loadBorder();
   loadState();
 }, 60 * 1000);

@@ -29,6 +29,11 @@ function resolveCheckpoint(name: string) {
   );
 }
 
+function range(min: number | null, max: number | null): string {
+  if (min == null || max == null || formatDuration(min) === formatDuration(max)) return '';
+  return ` (при разном темпе ${formatDuration(min)} — ${formatDuration(max)})`;
+}
+
 function renderBorder(ownerId: number): string {
   const { checkpoints, updatedAt } = getBorderState();
   const lines = ['🌐 <b>Граница — текущая обстановка</b>', ''];
@@ -48,7 +53,7 @@ function renderBorder(ownerId: number): string {
       lines.push(
         `📍 <b>${escapeHtml(cp.name)}</b>: 🚚 ${cp.countTruck} в очереди` +
           (cp.countPriority ? ` (${cp.countPriority} приоритет)` : '') +
-          `\n   ⏳ ожидание ${est}${pl}`,
+          `\n   ⏳ ожидание ${est}${range(cp.minDays, cp.maxDays)}${pl}\n   ${cp.forecastNote}`,
       );
     }
   }
@@ -69,17 +74,29 @@ function renderBorder(ownerId: number): string {
         b.estimateDays != null ? formatDuration(b.estimateDays) : 'нет данных';
       lines.push(
         `• <b>${escapeHtml(`${car.countryCode} ${car.plate}`)}</b> — ${escapeHtml(b.checkpointName)}` +
-          `\n   номер ${b.queuePos} → ~${b.estimatedPos}, осталось ≈ ${est}`,
+          `\n   Введено № ${b.queuePos}` +
+          (b.estimatedPos == null ? '' : ` → ≈ № ${b.estimatedPos}`) +
+          (b.estimateDays == null ? `\n   ${b.forecastNote}` : `, осталось ≈ ${est}${range(b.minDays, b.maxDays)}`) +
+          (b.correctionFactor === 1 ? '' : `\n   Поправка по уточнениям ×${b.correctionFactor.toFixed(2)}`),
       );
     }
   }
 
+  lines.push(
+    '',
+    '<a href="https://mon.declarant.by/zone">Проверить вызов у Белтаможсервиса</a>',
+    '<a href="https://booking.declarant.by/">Личный кабинет СЭО</a>',
+    'Позиция и время рассчитаны ботом. Для уточнения введите текущее место командой /setpos.',
+  );
   return lines.join('\n');
 }
 
 export function registerBorderHandlers(bot: Bot): void {
   bot.command('border', async (ctx) => {
-    await ctx.reply(renderBorder(ctx.from!.id), { parse_mode: 'HTML' });
+    await ctx.reply(renderBorder(ctx.from!.id), {
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+    });
   });
 
   bot.command('setpoint', async (ctx) => {
@@ -123,7 +140,7 @@ export function registerBorderHandlers(bot: Bot): void {
       await ctx.reply('Такая машина не найдена в вашем автопарке.');
       return;
     }
-    setCarBorder(car.id, checkpoint.checkpointId, car.queuePos);
+    setCarBorder(car.id, checkpoint.checkpointId, null);
     await ctx.reply(
       `✅ Для машины <b>${escapeHtml(`${car.countryCode} ${car.plate}`)}</b> задан пункт <b>${escapeHtml(checkpoint.name)}</b>.`,
       { parse_mode: 'HTML' },
@@ -142,6 +159,10 @@ export function registerBorderHandlers(bot: Bot): void {
     }
     const parsed = parsePlateList(match[1]);
     const position = Number(match[2]);
+    if (position < 1) {
+      await ctx.reply('Место в очереди должно быть больше нуля.');
+      return;
+    }
     if (parsed.length !== 1) {
       await ctx.reply('Укажите ровно один номер машины.');
       return;
@@ -152,10 +173,7 @@ export function registerBorderHandlers(bot: Bot): void {
       await ctx.reply('Такая машина не найдена в вашем автопарке.');
       return;
     }
-    const checkpoint =
-      (car.checkpointId && getBorderCheckpoints().some((c) => c.checkpointId === car.checkpointId))
-        ? car.checkpointId
-        : (resolveCheckpoint('Козловичи')?.checkpointId ?? null);
+    const checkpoint = getBorderCheckpoints().find((cp) => cp.checkpointId === car.checkpointId)?.checkpointId;
     if (!checkpoint) {
       await ctx.reply(
         'Сначала укажите пункт пропуска: <code>/setpoint WX 1234A Козловичи</code>',

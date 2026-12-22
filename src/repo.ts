@@ -1,3 +1,4 @@
+import { recordCorrection } from './services/forecast.js';
 import { db } from './db.js';
 import type { BorderCheckpoint, Car, CarStatus, NotifyMode } from './types.js';
 
@@ -223,14 +224,26 @@ export function setCarBorder(
   queuePos: number | null,
 ): void {
   if (queuePos != null) {
-    db.prepare(
-      `UPDATE cars SET checkpoint_id = ?, queue_pos = ?, queue_pos_at = datetime('now')
-       WHERE id = ?`,
-    ).run(checkpointId, queuePos, carId);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const car = findCarById(carId);
+      if (car?.checkpointId === checkpointId) recordCorrection(car, queuePos, now * 1000);
+      db.prepare(
+        `UPDATE cars SET checkpoint_id = ?, queue_pos = ?, queue_pos_at = datetime(?, 'unixepoch')
+         WHERE id = ?`,
+      ).run(checkpointId, queuePos, now, carId);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   } else {
-    db.prepare(`UPDATE cars SET checkpoint_id = ? WHERE id = ?`).run(
+    db.prepare(`UPDATE cars SET checkpoint_id = ?, queue_pos = NULL, queue_pos_at = NULL
+                WHERE id = ? AND checkpoint_id IS NOT ?`).run(
       checkpointId,
       carId,
+      checkpointId,
     );
   }
 }

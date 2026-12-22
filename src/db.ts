@@ -40,6 +40,58 @@ db.exec(`
     pl_wait_hours TEXT,
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+
+  CREATE TABLE IF NOT EXISTS border_corrections (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL,
+    checkpoint_id TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    predicted_pos INTEGER,
+    entered_pos INTEGER NOT NULL,
+    ratio REAL
+  );
+  CREATE INDEX IF NOT EXISTS idx_border_corrections
+    ON border_corrections(owner_id, checkpoint_id, recorded_at);
+
+  CREATE TABLE IF NOT EXISTS border_history (
+    checkpoint_id TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    name TEXT NOT NULL,
+    count_truck INTEGER NOT NULL,
+    count_live INTEGER NOT NULL,
+    count_priority INTEGER NOT NULL,
+    truck_last_hour INTEGER,
+    truck_last_day INTEGER,
+    pl_wait_hours TEXT,
+    PRIMARY KEY (checkpoint_id, observed_at)
+  ) WITHOUT ROWID;
+
+  -- Keep collection active even for a running bot using the previous build.
+  ${['INSERT', 'UPDATE'].map((event) => `
+  CREATE TRIGGER IF NOT EXISTS border_history_${event.toLowerCase()}
+  AFTER ${event} ON border_queue
+  BEGIN
+    INSERT INTO border_history (
+      checkpoint_id, observed_at, name, count_truck, count_live, count_priority,
+      truck_last_hour, truck_last_day, pl_wait_hours
+    ) VALUES (
+      NEW.checkpoint_id, NEW.updated_at, NEW.name, NEW.count_truck, NEW.count_live,
+      NEW.count_priority, NEW.truck_last_hour, NEW.truck_last_day, NEW.pl_wait_hours
+    ) ON CONFLICT(checkpoint_id, observed_at) DO UPDATE SET
+      name = excluded.name, count_truck = excluded.count_truck,
+      count_live = excluded.count_live, count_priority = excluded.count_priority,
+      truck_last_hour = excluded.truck_last_hour, truck_last_day = excluded.truck_last_day,
+      pl_wait_hours = excluded.pl_wait_hours;
+  END;
+  `).join('\n')}
+
+  INSERT OR IGNORE INTO border_history (
+    checkpoint_id, observed_at, name, count_truck, count_live, count_priority,
+    truck_last_hour, truck_last_day, pl_wait_hours
+  )
+  SELECT checkpoint_id, updated_at, name, count_truck, count_live, count_priority,
+         truck_last_hour, truck_last_day, pl_wait_hours
+  FROM border_queue;
 `);
 
 function hasColumn(table: string, column: string): boolean {

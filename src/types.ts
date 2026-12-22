@@ -39,7 +39,11 @@ export interface CarBorder {
   queuePos: number;
   queuePosAt: string;
   countTruck: number;
-  estimatedPos: number;
+  estimatedPos: number | null;
+  correctionFactor: number;
+  minDays: number | null;
+  maxDays: number | null;
+  forecastNote: string;
   estimateDays: number | null;
   estimatedAt: string | null;
   estimateByText: string | null;
