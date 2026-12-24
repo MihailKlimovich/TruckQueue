@@ -1,3 +1,4 @@
+import { shouldNotify } from './alerts.js';
 import type { Api } from 'grammy';
 import { getQueue, setCarStatus } from '../repo.js';
 import type { Car } from '../types.js';
@@ -11,7 +12,7 @@ export function callNextCars(api: Api, count = 1): CallResult {
   const called: Car[] = [];
   for (const car of waiting) {
     setCarStatus(car.id, 'called');
-    if (car.notify) {
+    if (shouldNotify(car, 'called')) {
       api
         .sendMessage(
           car.ownerId,
@@ -28,7 +29,7 @@ export function callNextCars(api: Api, count = 1): CallResult {
 
 export function callCarById(api: Api, car: Car): void {
   setCarStatus(car.id, 'called');
-  if (car.notify) {
+  if (shouldNotify(car, 'called')) {
     api
       .sendMessage(
         car.ownerId,

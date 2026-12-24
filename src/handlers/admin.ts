@@ -1,3 +1,4 @@
+import { shouldNotify } from '../services/alerts.js';
 import type { Bot, CommandContext, Context } from 'grammy';
 import { config } from '../config.js';
 import {
@@ -83,6 +84,9 @@ export function registerAdminHandlers(bot: Bot): void {
     }
     setCarStatus(matches[0].id, 'waiting');
     const car = matches[0];
+    if (shouldNotify(car, 'registered')) {
+      await bot.api.sendMessage(car.ownerId, `🚛 ${car.countryCode} ${car.plate} добавлена в очередь TruckQueue.`).catch(() => {});
+    }
     const pos = getQueue().findIndex((c) => c.id === car.id) + 1;
     await ctx.reply(
       `✅ Машина <b>${escapeHtml(`${car.countryCode} ${car.plate}`)}</b> поставлена в очередь (позиция ${pos}).`,

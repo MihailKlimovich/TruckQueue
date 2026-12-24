@@ -1,3 +1,4 @@
+import { refreshAlerts } from './services/alerts.js';
 import { bot } from './bot.js';
 import { config } from './config.js';
 import { startServer } from './server.js';
@@ -15,6 +16,7 @@ async function pollBorder(): Promise<void> {
 }
 
 pollBorder();
+setInterval(() => void refreshAlerts(bot.api), 60_000);
 setInterval(pollBorder, config.borderIntervalMin * 60 * 1000);
 
 bot

@@ -27,6 +27,7 @@ const PL_UNITS: Record<string, string> = {
 interface ByCheckpoint {
   id: string;
   name: string;
+  source: Record<string, unknown>;
   countTruck: number;
   countLive: number;
   countPriority: number;
@@ -40,7 +41,7 @@ async function fetchJson(url: string): Promise<unknown> {
     },
   });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} для ${url}`);
+    throw new Error(`HTTP ${res.status} для ${new URL(url).pathname}`);
   }
   return res.json();
 }
@@ -51,6 +52,7 @@ async function fetchByCheckpoints(): Promise<ByCheckpoint[]> {
   };
   const rows = Array.isArray(data.result) ? data.result : [];
   return rows.map((r) => ({
+    source: r,
     id: String(r.id ?? ''),
     name: String(r.name ?? ''),
     countTruck: Number(r.countTruck ?? 0),
@@ -59,22 +61,10 @@ async function fetchByCheckpoints(): Promise<ByCheckpoint[]> {
   }));
 }
 
-async function fetchByStats(
-  checkpointId: string,
-): Promise<{ truckLastHour: number | null; truckLastDay: number | null }> {
-  const data = (await fetchJson(BY_STATS_URL + checkpointId)) as Record<
-    string,
-    unknown
-  >;
-  const toNum = (v: unknown): number | null => {
-    if (v == null || v === '') return null;
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 0 ? n : null;
-  };
-  return {
-    truckLastHour: toNum(data.truckLastHour),
-    truckLastDay: toNum(data.truckLastDay),
-  };
+function count(value: unknown): number | null {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const n = Number(value);
+  return String(value).trim() && Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
 function warsawNow(): {
@@ -156,12 +146,9 @@ export function formatPlWait(value: string | null): string {
 export async function refreshBorderData(): Promise<void> {
   const checkpoints = await fetchByCheckpoints();
   for (const cp of checkpoints) {
-    let stats: { truckLastHour: number | null; truckLastDay: number | null } = {
-      truckLastHour: null,
-      truckLastDay: null,
-    };
+    let stats: Record<string, unknown> = {};
     try {
-      stats = await fetchByStats(cp.id);
+      stats = (await fetchJson(BY_STATS_URL + cp.id) ?? {}) as Record<string, unknown>;
     } catch (err) {
       console.error(`Статистика ${cp.name} недоступна:`, (err as Error).message);
     }
@@ -180,8 +167,24 @@ export async function refreshBorderData(): Promise<void> {
       countTruck: cp.countTruck,
       countLive: cp.countLive,
       countPriority: cp.countPriority,
-      truckLastHour: stats.truckLastHour,
-      truckLastDay: stats.truckLastDay,
+      truckLastHour: count(stats.truckLastHour),
+      truckLastDay: count(stats.truckLastDay),
+      details: {
+        address: String(cp.source.address ?? '').trim(),
+        phone: String(cp.source.phone ?? '').trim(),
+        countAll: count(cp.source.countAll),
+        countCar: count(cp.source.countCar),
+        countBus: count(cp.source.countBus),
+        countMotorcycle: count(cp.source.countMotorcycle),
+        countBookings: count(cp.source.countBookings),
+        countPassedSCC: count(cp.source.countPassedSCC),
+        carLastHour: count(stats.carLastHour),
+        carLastDay: count(stats.carLastDay),
+        busLastHour: count(stats.busLastHour),
+        busLastDay: count(stats.busLastDay),
+        motorcycleLastHour: count(stats.motorcycleLastHour),
+        motorcycleLastDay: count(stats.motorcycleLastDay),
+      },
       plWaitHours,
     });
   }

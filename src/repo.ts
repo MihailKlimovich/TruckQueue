@@ -51,6 +51,10 @@ export function upsertUser(
   username?: string,
   firstName?: string,
 ): void {
+  if (username === undefined && firstName === undefined) {
+    db.prepare('INSERT OR IGNORE INTO users (id) VALUES (?)').run(id);
+    return;
+  }
   db.prepare(
     `INSERT INTO users (id, username, first_name) VALUES (?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
@@ -116,7 +120,7 @@ export function removeCar(carId: number): void {
 export function setNotify(carId: number, value: boolean): void {
   db.prepare(
     `UPDATE cars SET notify = ?, notify_mode = ? WHERE id = ?`,
-  ).run(value ? 1 : 0, value ? 'custom' : 'default', carId);
+  ).run(value ? 1 : 0, value ? 'custom' : 'off', carId);
 }
 
 export function setCarNote(carId: number, note: string): void {
@@ -249,6 +253,7 @@ export function setCarBorder(
 }
 
 interface BorderQueueRow {
+  details: string | null;
   checkpoint_id: string;
   name: string;
   count_truck: number;
@@ -264,6 +269,7 @@ function toBorderCheckpoint(row: BorderQueueRow): BorderCheckpoint {
   return {
     checkpointId: row.checkpoint_id,
     name: row.name,
+    details: row.details ? JSON.parse(row.details) : null,
     countTruck: row.count_truck,
     countLive: row.count_live,
     countPriority: row.count_priority,
@@ -279,6 +285,7 @@ export function upsertBorderCheckpoint(
   checkpointId: string,
   name: string,
   data: {
+    details?: BorderCheckpoint['details'];
     countTruck: number;
     countLive: number;
     countPriority: number;
@@ -290,8 +297,8 @@ export function upsertBorderCheckpoint(
   db.prepare(
     `INSERT INTO border_queue (
        checkpoint_id, name, count_truck, count_live, count_priority,
-       truck_last_hour, truck_last_day, pl_wait_hours, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+       truck_last_hour, truck_last_day, pl_wait_hours, details, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(checkpoint_id) DO UPDATE SET
        name = excluded.name,
        count_truck = excluded.count_truck,
@@ -300,6 +307,7 @@ export function upsertBorderCheckpoint(
        truck_last_hour = excluded.truck_last_hour,
        truck_last_day = excluded.truck_last_day,
        pl_wait_hours = excluded.pl_wait_hours,
+       details = excluded.details,
        updated_at = excluded.updated_at`,
   ).run(
     checkpointId,
@@ -310,6 +318,7 @@ export function upsertBorderCheckpoint(
     data.truckLastHour,
     data.truckLastDay,
     data.plWaitHours,
+    JSON.stringify(data.details ?? null),
   );
 }
 

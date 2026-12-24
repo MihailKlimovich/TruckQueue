@@ -2,53 +2,65 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TIR Queue</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>TruckQueue</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
   <div class="app">
     <header class="header">
-      <div class="avatar">👨‍✈️</div>
-      <div class="header-title">
-        <div class="title">Личный список</div>
-        <div class="subtitle">Личный список ▾</div>
+      <div class="brand">
+        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="11" fill="#08765d"/>
+          <path fill="#fff" d="M5 26l10-17h5L10 26zm8 0L23 9h9l-3 5h-4l-7 12z"/>
+        </svg>
+        TruckQueue
       </div>
-      <div class="header-actions">
-        <button class="icon-btn" title="Чат">💬</button>
-        <button class="icon-btn" title="Настройки">⚙️</button>
-      </div>
+      <button class="identity" data-panel="profile" aria-label="Мой профиль">
+        <span class="avatar"></span><span class="identity-text"><strong id="displayName"></strong><small>Личный список</small></span>
+      </button>
+      <button class="round" data-panel="contact" aria-label="Связь с нами"><i class="icon chat"></i></button>
+      <button class="round" data-panel="settings" aria-label="Настройки"><i class="icon gear"></i></button>
     </header>
 
     <div id="viewFleet">
-      <div class="stats">
-        <div class="stat">
-          <div class="stat-num" id="statFleet">0</div>
-          <div class="stat-label">в автопарке</div>
-        </div>
-        <div class="stat">
-          <div class="stat-num" id="statQueue">0</div>
-          <div class="stat-label">в очереди 30</div>
-        </div>
-        <div class="stat">
-          <div class="stat-num" id="statCalled">0</div>
-          <div class="stat-label">вызваны в ПП</div>
-        </div>
+      <div id="permission" hidden>
+        <span>Разрешите боту присылать уведомления</span>
+        <button class="add-btn" id="allow">Разрешить</button>
       </div>
+      <section class="summary">
+        <h1>Мой автопарк</h1>
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-num" id="statFleet">0</div>
+            <div class="stat-label"><i class="icon truck"></i>В автопарке</div>
+          </div>
+          <div class="stat">
+            <div class="stat-num" id="statQueue">0</div>
+            <div class="stat-label"><i class="icon clock"></i>В очереди</div>
+          </div>
+          <div class="stat">
+            <div class="stat-num" id="statCalled">0</div>
+            <div class="stat-label"><i class="icon bell"></i>Вызваны в ПП</div>
+          </div>
+        </div>
+      </section>
 
       <div class="card add-card">
+        <h2>Добавить машину</h2>
         <div class="add-row">
           <div class="plate-input-wrap">
             <span class="plate-eu">EU</span>
-            <input id="plateInput" class="plate-input" placeholder="WX 1234A" autocomplete="off" />
+            <input id="plateInput" aria-label="Номер машины" class="plate-input" placeholder="WX 1234A" autocomplete="off" />
           </div>
           <button id="addBtn" class="add-btn">Добавить</button>
         </div>
         <div id="extraInputs"></div>
         <div class="add-links">
-          <button class="link-btn" id="moreBtn">+ Ещё номер</button>
-          <button class="link-btn" id="listBtn">Списком</button>
+          <button class="link-btn" id="moreBtn"><i class="icon plus"></i>Ещё номер</button>
+          <button class="link-btn" id="listBtn"><i class="icon list"></i>Списком</button>
         </div>
         <div id="listArea" class="list-area hidden">
           <textarea id="listTextarea" class="list-textarea" placeholder="WX 1234A&#10;LU 026RV&#10;MD ABC 123"></textarea>
@@ -56,24 +68,29 @@
         </div>
       </div>
 
+      <h2 class="cars-heading">Машины</h2>
       <div id="emptyState" class="card empty-state">
-        <div class="truck-icon">🚛</div>
-        <p>Пока нет машин.<br />Добавьте номер — я найду его в очереди и пришлю уведомление в Telegram.</p>
+        <div class="empty-art"><i class="icon truck"></i></div>
+        <h3>В автопарке пока нет машин</h3>
+        <p>Введите номер выше, чтобы отслеживать очередь и настроить уведомления в Telegram.</p>
       </div>
-
       <div id="carsList" class="cars"></div>
     </div>
 
     <div id="viewBorder" class="hidden">
+      <h1>Очереди на границе</h1>
       <div class="card border-updated">
         <span id="borderUpdated">Загрузка данных о границе…</span>
       </div>
-      <div class="card official-check">
-        <div class="section-title">Проверка вызова</div>
-        <a href="https://mon.declarant.by/zone" target="_blank" rel="noopener noreferrer">Мониторинг Белтаможсервиса ↗</a>
-        <p>Проверьте вызов на портале. Если знаете текущее место, введите его в карточке машины. Приложение рассчитывает прогноз и не получает вызовы с портала.</p>
+      <details class="card official-check" id="portal">
+        <summary>Мониторинг Белтаможсервиса</summary>
+        <p>Проверьте место и вызов на портале. TruckQueue получает общую статистику и рассчитывает прогноз по введённому месту.</p>
+        <a id="portalLink" href="https://mon.declarant.by/#/" target="_blank" rel="noopener noreferrer">Открыть отдельно ↗</a>
+        <a href="https://mon.declarant.by/zone" target="_blank" rel="noopener noreferrer">Проверить вызов в зоне ожидания ↗</a>
         <a href="https://booking.declarant.by/" target="_blank" rel="noopener noreferrer">Личный кабинет СЭО ↗</a>
-      </div>
+        <p>Если окно пустое или проверка браузера не завершается, откройте портал отдельно.</p>
+        <iframe title="Портал Белтаможсервиса" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+      </details>
       <div id="borderList" class="border-list"></div>
       <div class="card">
         <div class="section-title">Мои машины на границе</div>
@@ -83,15 +100,94 @@
 
     <div id="viewCar" class="hidden"></div>
 
-    <nav class="bottom-nav">
-      <div class="nav-item active" data-view="fleet"><span class="nav-icon">🚛</span>Автопарк</div>
-      <div class="nav-item" data-view="border"><span class="nav-icon">🚧</span>Очереди</div>
-      <div class="nav-item"><span class="nav-icon">🏠</span>Биржа</div>
-      <div class="nav-item"><span class="nav-icon">📄</span>Документы</div>
-      <div class="nav-item"><span class="nav-icon">📞</span>Звонки</div>
-      <div class="nav-item"><span class="nav-icon">🏢</span>Компания</div>
+    <nav class="bottom-nav" aria-label="Разделы">
+      <button class="nav-item active" data-view="fleet"><i class="icon truck"></i>Автопарк</button>
+      <button class="nav-item" data-view="border"><i class="icon route"></i>Очереди</button>
     </nav>
   </div>
+  <dialog id="preferences" aria-labelledby="panelTitle">
+    <header class="sheet-head">
+      <button id="panelBack" class="round" aria-label="Назад"><i class="icon back"></i></button>
+      <h2 id="panelTitle"></h2>
+      <button id="panelClose" class="round" aria-label="Закрыть">×</button>
+    </header>
+    <div class="sheet-body">
+      <section id="settings">
+        <button class="setting-row" data-panel="profile"><span class="avatar"></span>
+          <span><b>Мой профиль</b><small>Фото, звание, рамка номера и рейсы</small></span></button>
+        <div class="setting-block">
+          <button class="add-btn full" id="install"><i class="icon install"></i>Добавить на экран «Домой»</button>
+          <small id="installHelp" hidden>Откройте меню браузера или «Поделиться» и выберите «На экран Домой».</small>
+        </div>
+        <h3>Тема</h3><div class="choices" id="theme"></div>
+        <h3>Эффекты</h3><div class="choices" id="effects"></div>
+        <small>Лёгкий режим отключает анимацию и размытие. Авто учитывает настройки устройства.</small>
+        <button class="setting-row" data-panel="tips"><i class="icon gestures"></i>Подсказки по жестам</button>
+        <button class="setting-row" data-panel="contact"><i class="icon chat"></i>Связь с нами</button>
+        <h3>Язык</h3><div class="choices" id="language"></div>
+        <h3>Уведомления о машинах</h3>
+        <small id="demoWarning" hidden>Демо-режим. Для доставки сообщений откройте приложение в Telegram.</small>
+        <div class="setting-block">
+          <b>Напомнить в Telegram до вызова</b>
+          <div id="minutes"></div>
+          <small>По прогнозу после ввода места в очереди</small>
+        </div>
+        <div class="setting-block">
+          <label>Машина добавлена в очередь<input type="checkbox" id="registered" role="switch"></label>
+          <label>Машину вызвали в пункт пропуска<input type="checkbox" id="called" role="switch"></label>
+          <small>По событиям TruckQueue. Проверяйте вызов на официальном портале.</small>
+        </div>
+        <div class="setting-block">
+          <label>Виджет в чате<input type="checkbox" id="widget" role="switch"></label>
+          <small>Бот обновляет сообщение при изменении автопарка</small>
+        </div>
+        <button class="setting-row" data-panel="calls"><i class="icon phone"></i>Звонки, номер и приглашения</button>
+        <small role="status" id="saveStatus"></small>
+      </section>
+      <section id="profile" hidden>
+        <div class="setting-block portrait">
+          <span class="avatar"></span>
+          <button id="upload" class="link-btn">Выбрать фото</button>
+          <input type="file" id="avatarFile" accept="image/*" hidden>
+          <button id="resetPhoto" class="link-btn">Сбросить фото</button>
+        </div>
+        <div class="setting-block">
+          <label>Имя<input id="nickname" maxlength="36" autocomplete="name"></label>
+          <label>Звание<input id="rank" maxlength="32"></label>
+          <label>Рейсы<input id="trips" type="number" min="0" max="999999"></label>
+        </div>
+        <h3>Рамка номера</h3>
+        <div id="frame" class="choices"></div>
+        <div class="plate"><span class="plate-eu">EU</span><span class="plate-text">WX 1234A</span></div>
+        <small>Профиль хранится на этом устройстве</small>
+        <button class="add-btn" data-panel="settings">Настройки</button>
+      </section>
+      <section id="tips" hidden>
+        <div class="setting-block">
+          <p>Нажмите на номер для просмотра машины</p>
+          <p>Потяните заголовок вниз, чтобы закрыть окно</p>
+          <p>Нажмите на время напоминания ещё раз, чтобы отключить его</p>
+        </div>
+      </section>
+      <section id="contact" hidden>
+        <div class="setting-block">
+          <small id="noContact" hidden>Контакты пока не настроены</small>
+          <a id="openBot" class="link-btn" target="_blank" rel="noopener">Открыть чат с ботом</a>
+          <a id="email" class="link-btn" hidden></a>
+        </div>
+      </section>
+      <section id="calls" hidden>
+        <div class="setting-block">
+          <label>Телефон<input type="tel" id="telephone" maxlength="25" autocomplete="tel"></label>
+          <small>Номер хранится на устройстве. Автодозвон не подключён.</small>
+          <a id="invite" class="link-btn" target="_blank" rel="noopener">Пригласить в Telegram</a>
+        </div>
+      </section>
+      <small id="localError" role="alert"></small>
+    </div>
+  </dialog>
   <script src="app.js"></script>
+  <script src="languages.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>

@@ -20,7 +20,25 @@ export interface Car {
   documents: Record<string, string>;
 }
 
+export interface BorderDetails {
+  address: string;
+  phone: string;
+  countAll: number | null;
+  countCar: number | null;
+  countBus: number | null;
+  countMotorcycle: number | null;
+  countBookings: number | null;
+  countPassedSCC: number | null;
+  carLastHour: number | null;
+  carLastDay: number | null;
+  busLastHour: number | null;
+  busLastDay: number | null;
+  motorcycleLastHour: number | null;
+  motorcycleLastDay: number | null;
+}
+
 export interface BorderCheckpoint {
+  details: BorderDetails | null;
   checkpointId: string;
   name: string;
   countTruck: number;

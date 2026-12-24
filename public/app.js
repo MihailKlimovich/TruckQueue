@@ -5,7 +5,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) {
   tg.ready();
   tg.expand();
-  tg.setHeaderColor('#f1f6f2');
+  tg.setHeaderColor('#eef5f2');
 }
 
 const demoId = new URLSearchParams(window.location.search).get('userId');
@@ -21,11 +21,8 @@ async function api(path, opts) {
   const res = await fetch(path, { ...opts, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    if (res.status === 401 && !demoId && !(tg && tg.initData)) {
-      throw new Error(
-        'Нет авторизации. Откройте страницу с ?userId=ВАШ_ID ' +
-          '(например ?userId=648288698) или запустите приложение внутри Telegram.',
-      );
+    if (res.status === 401) {
+      throw new Error('Откройте приложение заново через меню бота в Telegram.');
     }
     throw new Error(err.error || 'HTTP ' + res.status);
   }
@@ -58,7 +55,7 @@ function statusInfo(car) {
   if (car.status === 'called') return { text: 'вызвана в ПП', cls: 'called' };
   if (car.status === 'passed') return { text: 'проехала', cls: 'passed' };
   if (car.position != null) return { text: 'в очереди · поз. ' + car.position, cls: 'waiting' };
-  return { text: 'не в 30', cls: 'idle' };
+  return { text: 'вне очереди', cls: 'idle' };
 }
 
 function fmtDuration(days) {
@@ -143,6 +140,7 @@ function render(newState) {
     }
   }
 
+  window.applyCarPreferences?.();
   renderMyBorder();
   if (currentCarId != null) renderCarDetail();
 }
@@ -159,13 +157,13 @@ function carCard(car) {
     '<div class="plate"><span class="plate-eu">' + escapeHtml(car.countryCode) + '</span>' +
     '<span class="plate-text">' + escapeHtml(car.plate) + '</span></div>' +
     '<span class="status ' + si.cls + '">' + si.text + '</span>' +
-    '<button class="remove" data-id="' + car.id + '" title="Удалить">✕</button>' +
+    '<button class="remove" data-id="' + car.id + '" title="Удалить" aria-label="Удалить машину"><i class="icon trash"></i></button>' +
     '</div>' +
     (car.border ? borderMain(car) : borderSetup(car)) +
     '<label class="toggle">' +
     '<input type="checkbox" data-id="' + car.id + '"' + (car.notify ? ' checked' : '') + '>' +
     '<span class="switch"></span>' +
-    '<span>📞 Звонить мне по этой машине</span>' +
+    '<span><i class="icon phone"></i>Уведомления Telegram</span>' +
     '</label>';
   return div;
 }
@@ -202,7 +200,7 @@ function addExtraInput() {
   wrap.className = 'plate-input-wrap';
   wrap.innerHTML =
     '<span class="plate-eu">EU</span>' +
-    '<input class="plate-input" placeholder="WX 1234A" autocomplete="off" />';
+    '<input class="plate-input" aria-label="Дополнительный номер" placeholder="WX 1234A" autocomplete="off" />';
   document.getElementById('extraInputs').appendChild(wrap);
   wrap.querySelector('input').focus();
 }
@@ -321,7 +319,7 @@ document.getElementById('plateInput').addEventListener('keydown', (event) => {
 
 /* --- Вкладка «Очереди»: данные границы --- */
 
-function switchView(view) {
+function switchView(view, scrollTop = 0) {
   currentCarId = null;
   document.getElementById('viewFleet').classList.toggle('hidden', view !== 'fleet');
   document.getElementById('viewBorder').classList.toggle('hidden', view !== 'border');
@@ -330,6 +328,7 @@ function switchView(view) {
   document.querySelectorAll('.nav-item[data-view]').forEach((item) => {
     item.classList.toggle('active', item.getAttribute('data-view') === view);
   });
+  window.scrollTo(0, scrollTop);
   if (view === 'border') {
     loadBorder();
   }
@@ -352,6 +351,46 @@ async function loadBorder() {
   }
 }
 
+const portal = document.getElementById('portal');
+portal.addEventListener('toggle', () => {
+  const frame = portal.querySelector('iframe');
+  if (portal.open) frame.src = document.getElementById('portalLink').href;
+  else frame.removeAttribute('src');
+});
+
+function checkpointDetails(cp) {
+  const d = cp.details || {};
+  const rows = [
+    ['Грузовые', cp.countTruck, cp.truckLastHour, cp.truckLastDay],
+    ['Легковые', d.countCar, d.carLastHour, d.carLastDay],
+    ['Автобусы', d.countBus, d.busLastHour, d.busLastDay],
+    ['Мотоциклы', d.countMotorcycle, d.motorcycleLastHour, d.motorcycleLastDay],
+  ];
+  const breakdown = [
+    ['Всего в очереди', d.countAll],
+    ['Живая очередь', cp.countLive],
+    ['Приоритетные', cp.countPriority],
+    ['Бронирования', d.countBookings],
+    ['Прошли контроль (SCC)', d.countPassedSCC],
+  ];
+  return `
+    <details class="checkpoint-details">
+      <summary>Все виды транспорта и контакты</summary>
+      <table>
+        <caption>Очередь и пропуск транспорта</caption>
+        <thead><tr><th>Транспорт</th><th>Сейчас</th><th>За час</th><th>За сутки</th></tr></thead>
+        <tbody>${rows.map(([label, total, hour, day]) =>
+          `<tr><th scope="row">${label}</th><td>${total ?? '—'}</td><td>${hour ?? '—'}</td><td>${day ?? '—'}</td></tr>`
+        ).join('')}</tbody>
+      </table>
+      <dl>${breakdown.map(([label, value]) =>
+        `<div><dt>${label}</dt><dd>${value ?? '—'}</dd></div>`).join('')}</dl>
+      <p>${escapeHtml(d.address || '')}</p>
+      <p>${escapeHtml(d.phone || '')}</p>
+      <small>Белтаможсервис · ${escapeHtml(cp.updatedAt)} UTC</small>
+    </details>`;
+}
+
 function renderBorderCheckpoints(data) {
   const updated = document.getElementById('borderUpdated');
   if (!data.checkpoints || data.checkpoints.length === 0) {
@@ -361,10 +400,11 @@ function renderBorderCheckpoints(data) {
   }
 
   const list = document.getElementById('borderList');
+  const expanded = new Set([...list.querySelectorAll('details[open]')].map(el => el.dataset.id));
   list.innerHTML = '';
   for (const cp of data.checkpoints || []) {
     const est = cp.estimateDays != null ? '≈ ' + fmtDuration(cp.estimateDays) : '—';
-    const plWait = cp.plWaitHours ? cp.plWaitHours + ' ч' : '—';
+    const plWait = cp.plWaitHours ? escapeHtml(cp.plWaitHours) + ' ч' : '—';
     const card = document.createElement('div');
     card.className = 'card border-card';
     card.innerHTML =
@@ -373,14 +413,15 @@ function renderBorderCheckpoints(data) {
       '<div class="border-stat"><div class="border-stat-num">' + cp.countTruck + '</div>' +
       '<div class="border-stat-label">грузовиков</div></div>' +
       '<div class="border-stat"><div class="border-stat-num">' + est + '</div>' +
-      '<div class="border-stat-label">ожидание</div></div>' +
+      '<div class="border-stat-label">прогноз</div></div>' +
       '<div class="border-stat"><div class="border-stat-num">' + plWait + '</div>' +
       '<div class="border-stat-label">🇵🇱 Польша</div></div>' +
       '</div>' +
       forecastDetails(cp) +
-      (cp.countPriority
-        ? '<div class="border-priority">Приоритетных: ' + cp.countPriority + '</div>'
-        : '');
+      checkpointDetails(cp);
+    const details = card.querySelector('details');
+    details.dataset.id = cp.checkpointId;
+    details.open = expanded.has(cp.checkpointId);
     list.appendChild(card);
   }
 }
@@ -504,17 +545,21 @@ function getCurrentCar() {
   return (state && state.cars.find((c) => c.id === currentCarId)) || null;
 }
 
+let fleetScrollTop = 0;
+
 function openCarDetail(carId) {
+  fleetScrollTop = window.scrollY;
   currentCarId = carId;
   document.getElementById('viewFleet').classList.add('hidden');
   document.getElementById('viewBorder').classList.add('hidden');
   document.getElementById('viewCar').classList.remove('hidden');
   document.querySelector('.bottom-nav').classList.add('hidden');
   renderCarDetail();
+  window.scrollTo(0, 0);
 }
 
 function closeCarDetail() {
-  switchView('fleet');
+  switchView('fleet', fleetScrollTop);
 }
 
 function renderCarDetail() {
@@ -567,7 +612,7 @@ function renderCarDetail() {
 
   const segModes = [
     { mode: 'default', label: 'Как у всех' },
-    { mode: 'custom', label: 'Свои' },
+    { mode: 'custom', label: 'Вызов всегда' },
     { mode: 'off', label: 'Не оповещать' },
   ];
   const seg = segModes

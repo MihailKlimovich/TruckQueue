@@ -119,3 +119,7 @@ if (!hasColumn('cars', 'notify_mode')) {
 if (!hasColumn('cars', 'documents')) {
   db.exec(`ALTER TABLE cars ADD COLUMN documents TEXT NOT NULL DEFAULT '{}'`);
 }
+
+if (!hasColumn('border_queue', 'details')) {
+  db.exec('ALTER TABLE border_queue ADD COLUMN details TEXT');
+}

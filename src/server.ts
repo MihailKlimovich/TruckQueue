@@ -1,3 +1,5 @@
+import { getAlerts, saveAlerts } from './services/alerts.js';
+import { bot } from './bot.js';
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -53,10 +55,11 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-function verifyInitData(initData: string): number | null {
+export function verifyInitData(initData: string): number | null {
   const params = new URLSearchParams(initData);
   const hash = params.get('hash');
-  if (!hash) return null;
+  const age = Date.now() / 1000 - Number(params.get('auth_date'));
+  if (!hash || !Number.isFinite(age) || age < -60 || age >= 86400) return null;
 
   const dataCheckString = Array.from(params.entries())
     .filter(([key]) => key !== 'hash')
@@ -82,19 +85,13 @@ function verifyInitData(initData: string): number | null {
   }
 }
 
-function resolveUserId(
-  req: IncomingMessage,
-  body: Record<string, unknown>,
-): number | null {
+function resolveUserId(req: IncomingMessage): number | null {
   const initData = String(req.headers['x-telegram-init-data'] ?? '');
-  if (initData) {
-    const verified = verifyInitData(initData);
-    if (verified) return verified;
-  }
-  const demo =
-    body.userId ?? req.headers['x-demo-user-id'] ?? '';
-  const id = Number(demo);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  if (initData) return verifyInitData(initData);
+  // A tunnel also connects from loopback. Never authorize demo IDs by IP alone.
+  if (process.env.ALLOW_DEMO !== 'true' || config.webAppUrl.startsWith('https://')) return null;
+  const id = Number(req.headers['x-demo-user-id']);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function buildState(userId: number) {
@@ -114,10 +111,27 @@ async function handleApi(
   res: ServerResponse,
   url: URL,
 ): Promise<void> {
+  res.setHeader('Cache-Control', 'private, no-store');
   const method = req.method ?? 'GET';
 
+  if (url.pathname === '/api/settings') {
+    const init = String(req.headers['x-telegram-init-data'] ?? '');
+    const owner = init ? verifyInitData(init) : null;
+    const verified = owner !== null;
+    if (method === 'POST') {
+      if (!verified) return sendJson(res, 401, { error: 'Откройте приложение заново в Telegram' });
+      let data;
+      try { data = JSON.parse(await readBody(req)); } catch { data = null; }
+      if (!data || !saveAlerts(owner, data)) return sendJson(res, 400, { error: 'Некорректные настройки' });
+    }
+    return sendJson(res, 200, {
+      verified: Boolean(verified), alerts: verified ? getAlerts(owner) : null,
+      botName: bot.isInited() ? bot.botInfo.username : process.env.BOT_USERNAME || '',
+      support: process.env.SUPPORT_EMAIL || '',
+    });
+  }
   if (method === 'GET' && url.pathname === '/api/state') {
-    const userId = resolveUserId(req, {});
+    const userId = resolveUserId(req);
     if (!userId) return sendJson(res, 401, { error: 'unauthorized' });
     upsertUser(userId);
     return sendJson(res, 200, buildState(userId));
@@ -136,7 +150,7 @@ async function handleApi(
     }
   }
 
-  const userId = resolveUserId(req, body);
+  const userId = resolveUserId(req);
   if (!userId) return sendJson(res, 401, { error: 'unauthorized' });
   upsertUser(userId);
 
@@ -251,7 +265,7 @@ export function startServer(): void {
     }
   });
 
-  server.listen(config.port, () => {
+  server.listen(config.port, '127.0.0.1', () => {
     console.log(`🌐 Веб-приложение: http://localhost:${config.port}`);
   });
 }
